@@ -17,7 +17,6 @@ import {
   createSharedCargoGeometries,
 } from './models/cargoAndForklift';
 import { createContainerModel } from './models/container';
-import { createHighwayRouteScene } from './models/highwayRouteScene';
 import { createLoadingDockModel } from './models/loadingDock';
 import { createWarehouseEnvironment } from './models/warehouseEnvironment';
 
@@ -100,7 +99,6 @@ export class OperationsSceneEngine {
   private containerModel: ReturnType<typeof createContainerModel>;
   private dockModel: ReturnType<typeof createLoadingDockModel>;
   private warehouseEnv: ReturnType<typeof createWarehouseEnvironment>;
-  private highwayRoute: ReturnType<typeof createHighwayRouteScene>;
   private forklift: ReturnType<typeof createForkliftModel>;
   private sharedCargoGeos: ReturnType<typeof createSharedCargoGeometries>;
   private pallets: CargoPalletHandle[] = [];
@@ -110,18 +108,16 @@ export class OperationsSceneEngine {
   private frameId = 0;
   private disposed = false;
   private lastTimestamp = 0;
-  private simTime = 1.05;
+  private simTime = 0.6;
   private isPlaying = true;
   private mode: OperationMode = 'auto-cycle';
   private cutawayTarget = 0;
   private cutawayCurrent = 0;
 
-  private doorsOpenCurrent = 0.85;
+  private doorsOpenCurrent = 0.5;
   private lockProgressCurrent = 0;
   private prevForkliftYaw = Math.PI;
   private steerAngleCurrent = 0;
-  private isHighwayAct = false;
-  private userOrbitedInAct = false;
 
   private cameraTransitionActive = false;
   private activeCameraPreset: CameraPresetId = 'isometric';
@@ -160,7 +156,7 @@ export class OperationsSceneEngine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     containerEl.appendChild(this.renderer.domElement);
 
-    // Subtle non-interactive studio cross-dissolve layer between Warehouse and Highway scenes
+    // Subtle non-interactive studio cross-dissolve layer for seamless warehouse cycle reset
     this.dissolveEl = document.createElement('div');
     this.dissolveEl.style.cssText =
       'position:absolute;inset:0;pointer-events:none;background:#f3f6fa;opacity:0;';
@@ -189,7 +185,6 @@ export class OperationsSceneEngine {
     this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
     this.controls.addEventListener('start', () => {
       this.cameraTransitionActive = false;
-      this.userOrbitedInAct = true;
     });
 
     this.setupLighting();
@@ -212,10 +207,6 @@ export class OperationsSceneEngine {
 
     this.forklift = createForkliftModel(this.materials);
     this.warehouseGroup.add(this.forklift.group);
-
-    this.highwayRoute = createHighwayRouteScene(this.materials);
-    this.highwayRoute.group.visible = false;
-    this.scene.add(this.highwayRoute.group);
 
     this.sharedCargoGeos = createSharedCargoGeometries();
     for (let i = 0; i < 10; i++) {
@@ -321,9 +312,7 @@ export class OperationsSceneEngine {
     const tripDuration = 2.6;
     const loadStart = 1.0;
     const loadEnd = loadStart + 4 * tripDuration; // 11.4s
-    const highwayStart = 13.35;
-    const highwayEnd = 20.625;
-    const cycleTotal = 21.0;
+    const cycleTotal = 14.3;
 
     if (this.isPlaying) {
       if (this.mode === 'auto-cycle') {
@@ -335,100 +324,16 @@ export class OperationsSceneEngine {
       }
     }
 
-    // Studio cross-dissolve opacity around scene cuts (13.35s -> highway, 20.625s -> warehouse)
+    // Brief studio fade across the cycle wrap (13.85s -> 0.25s) so pallets reset seamlessly behind closed doors
     let dissolveOpacity = 0;
     if (this.mode === 'auto-cycle') {
-      if (this.simTime >= 12.95 && this.simTime <= 13.75) {
-        const p = (this.simTime - 12.95) / 0.8;
-        dissolveOpacity = Math.sin(p * Math.PI);
-      } else if (this.simTime >= 20.25 && this.simTime <= 21.0) {
-        const p = (this.simTime - 20.25) / 0.75;
-        dissolveOpacity = Math.sin(p * Math.PI);
+      if (this.simTime >= 13.85) {
+        dissolveOpacity = THREE.MathUtils.smoothstep(this.simTime, 13.85, cycleTotal);
+      } else if (this.simTime <= 0.35) {
+        dissolveOpacity = 1 - THREE.MathUtils.smoothstep(this.simTime, 0.0, 0.35);
       }
     }
-    this.dissolveEl.style.opacity = dissolveOpacity.toFixed(3);
-
-    const nextHighwayAct =
-      this.mode === 'auto-cycle' && this.simTime >= highwayStart && this.simTime < highwayEnd;
-
-    if (nextHighwayAct !== this.isHighwayAct) {
-      this.isHighwayAct = nextHighwayAct;
-      this.userOrbitedInAct = false;
-      this.cameraTransitionActive = false;
-
-      if (this.isHighwayAct) {
-        // Switch cleanly to Act 2: Sealed Container Mounted on Semi-Truck En Route
-        this.warehouseGroup.visible = false;
-        this.highwayRoute.group.visible = true;
-        this.highwayRoute.resetScroll();
-
-        this.highwayRoute.containerMount.add(this.containerModel.group);
-        this.containerModel.group.position.set(0, 0, 0);
-        this.containerModel.group.rotation.set(0, 0, 0);
-        this.doorsOpenCurrent = 0;
-        this.lockProgressCurrent = 1;
-        this.containerModel.setDoorState(0, 1, true);
-        this.containerModel.setCutaway(0);
-
-        for (let i = 0; i < this.pallets.length; i++) {
-          this.pallets[i].group.visible = false;
-        }
-
-        this.keyLight.position.set(-14, 19, 14);
-        this.keyLight.target.position.set(-2, 1, -2.5);
-        this.camera.position.set(-15.0, 5.1, 12.2);
-        this.controls.target.set(-2.0, 1.9, -2.5);
-      } else {
-        // Return cleanly to Act 1: Warehouse Loading Bay
-        this.highwayRoute.group.visible = false;
-        this.warehouseGroup.visible = true;
-
-        this.scene.add(this.containerModel.group);
-        this.containerModel.group.position.set(this.dockModel.containerCenterX, 0, 0);
-        this.containerModel.group.rotation.set(0, 0, 0);
-        this.doorsOpenCurrent = 0;
-        this.lockProgressCurrent = 1;
-        this.containerModel.setDoorState(0, 1, true);
-
-        for (let i = 0; i < this.pallets.length; i++) {
-          this.pallets[i].group.visible = true;
-        }
-
-        this.keyLight.position.set(12, 18, 14);
-        this.keyLight.target.position.set(1, 0, 0);
-        this.camera.position.copy(CAMERA_PRESETS.isometric.position);
-        this.controls.target.copy(CAMERA_PRESETS.isometric.target);
-      }
-    }
-
-    // Active Act 2 Update: Highway En Route
-    if (this.isHighwayAct) {
-      this.highwayRoute.update(delta, elapsedSec);
-
-      if (!this.userOrbitedInAct && !this.cameraTransitionActive) {
-        const uRoute = THREE.MathUtils.clamp(
-          (this.simTime - highwayStart) / (highwayEnd - highwayStart),
-          0,
-          1,
-        );
-        // Subtle cinematic drone tracking drift from front-3/4 cab angle toward sweeping side-3/4 angle
-        _targetCamPos.set(
-          THREE.MathUtils.lerp(-15.2, -10.8, uRoute),
-          THREE.MathUtils.lerp(5.1, 4.45, uRoute),
-          THREE.MathUtils.lerp(12.2, 13.6, uRoute),
-        );
-        _targetCamLook.set(
-          THREE.MathUtils.lerp(-2.2, -1.6, uRoute),
-          1.9,
-          -2.55,
-        );
-        this.camera.position.lerp(_targetCamPos, Math.min(1, delta * 3.5));
-        this.controls.target.lerp(_targetCamLook, Math.min(1, delta * 3.5));
-      }
-
-      this.controls.update();
-      return;
-    }
+    this.dissolveEl.style.opacity = (dissolveOpacity * 0.92).toFixed(3);
 
     let targetDoorsOpen = 1;
     let targetLockProgress = 0;
@@ -807,7 +712,6 @@ export class OperationsSceneEngine {
     this.containerModel.dispose();
     this.dockModel.dispose();
     this.warehouseEnv.dispose();
-    this.highwayRoute.dispose();
     this.forklift.dispose();
     this.sharedCargoGeos.dispose();
     this.materials.dispose();
