@@ -1,0 +1,6 @@
+{
+  "name": "Wiseships 3D Operations",
+  "description": "Interactive 3D logistics container loading and cargo operations showcase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
