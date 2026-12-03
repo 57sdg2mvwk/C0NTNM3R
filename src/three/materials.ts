@@ -1,14 +1,23 @@
 import * as THREE from 'three';
 import { ContainerFinishOption } from '../types/scene';
 import {
+  createAsphaltBumpTexture,
   createBayFloorTexture,
   createCargoBoxTexture,
   createContactShadowTexture,
   createContainerDoorTexture,
   createContainerFloorTexture,
   createContainerSideTexture,
+  createHazardStripeTexture,
+  createHeadlightPoolTexture,
+  createHighwayGantrySignTexture,
+  createHighwayRoadTexture,
   createScannerDisplayTexture,
   createSteelBumpTexture,
+  createTireTreadBumpTexture,
+  createTrailerSkirtTexture,
+  createTruckCabTexture,
+  createWarehouseSignTexture,
   createWoodPalletTexture,
   ScannerScreenHandle,
 } from './textures';
@@ -34,7 +43,7 @@ export interface SceneMaterials {
   forkliftSlate: THREE.MeshStandardMaterial;
   forkliftForkSteel: THREE.MeshStandardMaterial;
   tireRubber: THREE.MeshStandardMaterial;
-  dockPlinthSurface: THREE.MeshStandardMaterial;
+  dockPlinthSurface: THREE.MeshPhysicalMaterial;
   dockPlinthEdge: THREE.MeshStandardMaterial;
   dockRampSteel: THREE.MeshStandardMaterial;
   safetyAmber: THREE.MeshStandardMaterial;
@@ -48,6 +57,32 @@ export interface SceneMaterials {
   operatorHelmet: THREE.MeshPhysicalMaterial;
   operatorSkin: THREE.MeshStandardMaterial;
   contactShadow: THREE.MeshBasicMaterial;
+  warehouseWall: THREE.MeshStandardMaterial;
+  warehouseBeam: THREE.MeshStandardMaterial;
+  warehouseGlass: THREE.MeshPhysicalMaterial;
+  warehouseSign: THREE.MeshBasicMaterial;
+  rackUpright: THREE.MeshStandardMaterial;
+  rackBeamOrange: THREE.MeshStandardMaterial;
+  toteBlue: THREE.MeshPhysicalMaterial;
+  conveyorRoller: THREE.MeshStandardMaterial;
+  hazardStripe: THREE.MeshStandardMaterial;
+  dockSignalGreen: THREE.MeshBasicMaterial;
+  dockSignalRed: THREE.MeshBasicMaterial;
+  shrinkWrap: THREE.MeshPhysicalMaterial;
+  headlightLens: THREE.MeshBasicMaterial;
+  headlightBeam: THREE.MeshBasicMaterial;
+  highwayAsphalt: THREE.MeshStandardMaterial;
+  highwayTerrain: THREE.MeshStandardMaterial;
+  highwayGantrySign: THREE.MeshBasicMaterial;
+  truckCabBody: THREE.MeshPhysicalMaterial;
+  truckCabLivery: THREE.MeshPhysicalMaterial;
+  truckWindshield: THREE.MeshPhysicalMaterial;
+  truckChrome: THREE.MeshStandardMaterial;
+  tailLightRed: THREE.MeshBasicMaterial;
+  foliagePine: THREE.MeshStandardMaterial;
+  trunkBark: THREE.MeshStandardMaterial;
+  trailerSkirt: THREE.MeshPhysicalMaterial;
+  distantSilhouette: THREE.MeshStandardMaterial;
   scannerScreenHandle: ScannerScreenHandle;
   applyFinish: (finish: ContainerFinishOption) => void;
   dispose: () => void;
@@ -69,6 +104,15 @@ export function createSceneMaterials(
   const cargoPriorityTex = createCargoBoxTexture('priority', maxAnisotropy);
   const bayFloorTex = createBayFloorTexture(maxAnisotropy);
   const contactShadowTex = createContactShadowTexture();
+  const warehouseSignTex = createWarehouseSignTexture(maxAnisotropy);
+  const hazardStripeTex = createHazardStripeTexture(maxAnisotropy);
+  const highwayRoadTex = createHighwayRoadTexture(maxAnisotropy);
+  const highwayGantrySignTex = createHighwayGantrySignTexture(maxAnisotropy);
+  const truckCabTex = createTruckCabTexture(maxAnisotropy);
+  const asphaltBumpTex = createAsphaltBumpTexture(maxAnisotropy);
+  const tireTreadTex = createTireTreadBumpTexture(maxAnisotropy);
+  const headlightPoolTex = createHeadlightPoolTexture();
+  const trailerSkirtTex = createTrailerSkirtTexture(maxAnisotropy);
   const scannerScreenHandle = createScannerDisplayTexture(maxAnisotropy);
 
   disposableTextures.push(
@@ -80,6 +124,15 @@ export function createSceneMaterials(
     cargoPriorityTex,
     bayFloorTex,
     contactShadowTex,
+    warehouseSignTex,
+    hazardStripeTex,
+    highwayRoadTex,
+    highwayGantrySignTex,
+    truckCabTex,
+    asphaltBumpTex,
+    tireTreadTex,
+    headlightPoolTex,
+    trailerSkirtTex,
     scannerScreenHandle.texture,
   );
 
@@ -229,14 +282,18 @@ export function createSceneMaterials(
 
   const tireRubber = new THREE.MeshStandardMaterial({
     color: 0x171c24,
+    bumpMap: tireTreadTex,
+    bumpScale: 0.012,
     metalness: 0.04,
-    roughness: 0.92,
+    roughness: 0.9,
   });
 
-  const dockPlinthSurface = new THREE.MeshStandardMaterial({
+  const dockPlinthSurface = new THREE.MeshPhysicalMaterial({
     map: bayFloorTex,
-    roughness: 0.78,
-    metalness: 0.05,
+    roughness: 0.34,
+    metalness: 0.06,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.28,
   });
 
   const dockPlinthEdge = new THREE.MeshStandardMaterial({
@@ -321,6 +378,171 @@ export function createSceneMaterials(
     opacity: 0.48,
   });
 
+  const warehouseWall = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+
+  const warehouseBeam = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.42,
+    metalness: 0.72,
+  });
+
+  const warehouseGlass = new THREE.MeshPhysicalMaterial({
+    color: 0xdbeafe,
+    roughness: 0.14,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.55,
+  });
+
+  const warehouseSign = new THREE.MeshBasicMaterial({
+    map: warehouseSignTex,
+  });
+
+  const rackUpright = new THREE.MeshStandardMaterial({
+    color: 0x1e3a8a,
+    roughness: 0.45,
+    metalness: 0.55,
+  });
+
+  const rackBeamOrange = new THREE.MeshStandardMaterial({
+    color: 0xea580c,
+    roughness: 0.38,
+    metalness: 0.35,
+  });
+
+  const toteBlue = new THREE.MeshPhysicalMaterial({
+    color: 0x1d4ed8,
+    roughness: 0.38,
+    metalness: 0.06,
+    clearcoat: 0.35,
+  });
+
+  const conveyorRoller = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.22,
+    metalness: 0.92,
+  });
+
+  const hazardStripe = new THREE.MeshStandardMaterial({
+    map: hazardStripeTex,
+    roughness: 0.55,
+    metalness: 0.1,
+  });
+
+  const dockSignalGreen = new THREE.MeshBasicMaterial({
+    color: 0x10b981,
+  });
+
+  const dockSignalRed = new THREE.MeshBasicMaterial({
+    color: 0x475569,
+  });
+
+  const shrinkWrap = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.14,
+    metalness: 0.04,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+  });
+
+  const headlightLens = new THREE.MeshBasicMaterial({
+    color: 0xfef9c3,
+  });
+
+  const headlightBeam = new THREE.MeshBasicMaterial({
+    map: headlightPoolTex,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const highwayAsphalt = new THREE.MeshStandardMaterial({
+    map: highwayRoadTex,
+    bumpMap: asphaltBumpTex,
+    bumpScale: 0.016,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+
+  const highwayTerrain = new THREE.MeshStandardMaterial({
+    color: 0xe6edf5,
+    roughness: 0.94,
+    metalness: 0.01,
+  });
+
+  const highwayGantrySign = new THREE.MeshBasicMaterial({
+    map: highwayGantrySignTex,
+  });
+
+  const truckCabBody = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.24,
+    metalness: 0.16,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.14,
+  });
+
+  const truckCabLivery = new THREE.MeshPhysicalMaterial({
+    map: truckCabTex,
+    roughness: 0.24,
+    metalness: 0.14,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.14,
+  });
+
+  const truckWindshield = new THREE.MeshPhysicalMaterial({
+    color: 0x0f172a,
+    roughness: 0.08,
+    metalness: 0.25,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+  });
+
+  const truckChrome = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.14,
+    metalness: 0.95,
+  });
+
+  const tailLightRed = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+  });
+
+  const foliagePine = new THREE.MeshStandardMaterial({
+    color: 0x2d6a4f,
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+
+  const trunkBark = new THREE.MeshStandardMaterial({
+    color: 0x6b4f3a,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+
+  const trailerSkirt = new THREE.MeshPhysicalMaterial({
+    map: trailerSkirtTex,
+    roughness: 0.28,
+    metalness: 0.18,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.2,
+  });
+
+  const distantSilhouette = new THREE.MeshStandardMaterial({
+    color: 0xdbe4ef,
+    roughness: 0.92,
+    metalness: 0.05,
+  });
+
   const allMaterials: THREE.Material[] = [
     containerWallSide,
     containerWallNear,
@@ -356,6 +578,32 @@ export function createSceneMaterials(
     operatorHelmet,
     operatorSkin,
     contactShadow,
+    warehouseWall,
+    warehouseBeam,
+    warehouseGlass,
+    warehouseSign,
+    rackUpright,
+    rackBeamOrange,
+    toteBlue,
+    conveyorRoller,
+    hazardStripe,
+    dockSignalGreen,
+    dockSignalRed,
+    shrinkWrap,
+    headlightLens,
+    headlightBeam,
+    highwayAsphalt,
+    highwayTerrain,
+    highwayGantrySign,
+    truckCabBody,
+    truckCabLivery,
+    truckWindshield,
+    truckChrome,
+    tailLightRed,
+    foliagePine,
+    trunkBark,
+    trailerSkirt,
+    distantSilhouette,
   ];
 
   const applyFinish = (finish: ContainerFinishOption) => {
@@ -437,6 +685,32 @@ export function createSceneMaterials(
     operatorHelmet,
     operatorSkin,
     contactShadow,
+    warehouseWall,
+    warehouseBeam,
+    warehouseGlass,
+    warehouseSign,
+    rackUpright,
+    rackBeamOrange,
+    toteBlue,
+    conveyorRoller,
+    hazardStripe,
+    dockSignalGreen,
+    dockSignalRed,
+    shrinkWrap,
+    headlightLens,
+    headlightBeam,
+    highwayAsphalt,
+    highwayTerrain,
+    highwayGantrySign,
+    truckCabBody,
+    truckCabLivery,
+    truckWindshield,
+    truckChrome,
+    tailLightRed,
+    foliagePine,
+    trunkBark,
+    trailerSkirt,
+    distantSilhouette,
     scannerScreenHandle,
     applyFinish,
     dispose,

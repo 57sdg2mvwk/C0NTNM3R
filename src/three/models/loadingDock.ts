@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SceneMaterials } from '../materials';
+import { createOperatorCharacter } from './operatorCharacter';
 
 export interface LoadingDockHandle {
   group: THREE.Group;
@@ -10,117 +11,6 @@ export interface LoadingDockHandle {
   getFloorHeightAtX: (x: number, containerFloorY: number) => number;
   updateOperatorsAndScanner: (elapsed: number, scanIntensity: number) => void;
   dispose: () => void;
-}
-
-function createDockOperator(
-  vestMaterial: THREE.Material,
-  materials: SceneMaterials,
-  hasTablet: boolean,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-): { group: THREE.Group; armPivot: THREE.Group; headPivot: THREE.Group } {
-  const group = new THREE.Group();
-
-  // Legs (navy trousers)
-  const legGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.78, 0.16));
-  const shoeGeo = trackGeo(new THREE.BoxGeometry(0.15, 0.08, 0.22));
-  for (const xSign of [-1, 1]) {
-    const leg = new THREE.Mesh(legGeo, materials.operatorSuitNavy);
-    leg.position.set(xSign * 0.1, 0.43, 0);
-    leg.castShadow = true;
-    group.add(leg);
-
-    const shoe = new THREE.Mesh(shoeGeo, materials.rubberGasket);
-    shoe.position.set(xSign * 0.1, 0.04, 0.03);
-    group.add(shoe);
-  }
-
-  // Torso (white shirt + high-vis vest)
-  const torso = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.38, 0.56, 0.24)),
-    vestMaterial,
-  );
-  torso.position.set(0, 1.1, 0);
-  torso.castShadow = true;
-  group.add(torso);
-
-  // Reflective horizontal safety band on vest
-  const stripe = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.39, 0.06, 0.25)),
-    materials.operatorShirt,
-  );
-  stripe.position.set(0, 0.98, 0);
-  group.add(stripe);
-
-  // Left arm (static)
-  const armGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.48, 0.11));
-  const leftArm = new THREE.Mesh(armGeo, materials.operatorShirt);
-  leftArm.position.set(-0.26, 1.12, 0.02);
-  leftArm.rotation.z = 0.08;
-  leftArm.castShadow = true;
-  group.add(leftArm);
-
-  // Right arm pivot (animated holding scanner tablet or gesturing)
-  const armPivot = new THREE.Group();
-  armPivot.position.set(0.26, 1.32, 0);
-  const rightArm = new THREE.Mesh(armGeo, materials.operatorShirt);
-  rightArm.position.set(0, -0.2, 0.08);
-  rightArm.rotation.x = hasTablet ? -0.85 : -0.25;
-  rightArm.castShadow = true;
-  armPivot.add(rightArm);
-
-  if (hasTablet) {
-    const tablet = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.18, 0.025, 0.24)),
-      materials.forkliftSlate,
-    );
-    tablet.position.set(-0.04, -0.34, 0.28);
-    tablet.rotation.x = 0.35;
-    const screen = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(0.14, 0.18)),
-      materials.scannerScreen,
-    );
-    screen.rotation.x = -Math.PI / 2 + 0.35;
-    screen.position.set(-0.04, -0.325, 0.28);
-    armPivot.add(tablet, screen);
-  }
-  group.add(armPivot);
-
-  // Head + White Hard Hat
-  const headPivot = new THREE.Group();
-  headPivot.position.set(0, 1.44, 0);
-  const head = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.125, 16, 16)),
-    materials.operatorSkin,
-  );
-  head.position.set(0, 0.1, 0);
-  head.castShadow = true;
-
-  const helmetDome = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.145, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56)),
-    materials.operatorHelmet,
-  );
-  helmetDome.position.set(0, 0.12, 0);
-  helmetDome.castShadow = true;
-
-  const helmetBrim = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 18)),
-    materials.operatorHelmet,
-  );
-  helmetBrim.position.set(0, 0.12, 0.02);
-
-  headPivot.add(head, helmetDome, helmetBrim);
-  group.add(headPivot);
-
-  // Ground contact shadow
-  const shadow = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.75, 0.75)),
-    materials.contactShadow,
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0, 0.006, 0);
-  group.add(shadow);
-
-  return { group, armPivot, headPivot };
 }
 
 export function createLoadingDockModel(materials: SceneMaterials): LoadingDockHandle {
@@ -182,10 +72,10 @@ export function createLoadingDockModel(materials: SceneMaterials): LoadingDockHa
   const bollardGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.065, 0.92, 16));
   const bollardCapGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.14, 16));
   const bollardPositions: [number, number][] = [
-    [2.55, -1.55],
-    [2.55, 1.55],
-    [4.25, -1.95],
-    [4.25, 1.95],
+    [3.75, -1.65],
+    [3.75, 1.65],
+    [4.45, -2.05],
+    [4.45, 2.05],
   ];
   for (const [bx, bz] of bollardPositions) {
     const bollard = new THREE.Mesh(bollardGeo, materials.safetyAmber);
@@ -194,6 +84,22 @@ export function createLoadingDockModel(materials: SceneMaterials): LoadingDockHa
     const cap = new THREE.Mesh(bollardCapGeo, materials.forkliftSlate);
     cap.position.set(bx, 0.84, bz);
     group.add(bollard, cap);
+  }
+
+  // 3a. Threshold Safety LED Strip (synced with dockSignalGreen) + Safety Corner Chocks
+  const ledStrip = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.08, 0.008, 2.4)),
+    materials.dockSignalGreen,
+  );
+  ledStrip.position.set(2.48, 0.004, 0);
+  group.add(ledStrip);
+
+  const chockGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.12, 0.22));
+  for (const zSign of [-1, 1]) {
+    const chock = new THREE.Mesh(chockGeo, materials.safetyAmber);
+    chock.position.set(1.98, 0.06, zSign * 1.38);
+    chock.castShadow = true;
+    group.add(chock);
   }
 
   // 3b. Staging Pallet Floor Guide Rails & Rear Stops (X = 10.4, Z = -2.7, -0.9, +0.9, +2.7)
@@ -288,25 +194,25 @@ export function createLoadingDockModel(materials: SceneMaterials): LoadingDockHa
   laserSheet.position.set(0, colHeight / 2, 0);
   archGroup.add(laserSheet);
 
-  // 5. Two Stylized Dock Crew Operators (safely outside maneuvering apron)
-  const supervisor = createDockOperator(
-    materials.operatorVestEmerald,
-    materials,
-    true,
-    trackGeo,
-  );
-  supervisor.group.position.set(5.15, 0, 3.35);
+  // 5. Two Sculpted Dock Crew Operators (positioned along green pedestrian safety lane)
+  const supervisor = createOperatorCharacter(materials, {
+    pose: 'standing',
+    vestMaterial: materials.operatorVestEmerald,
+    prop: 'tablet',
+    hairColor: 0x2c221e,
+  });
+  supervisor.group.position.set(5.15, 0, 3.88);
   supervisor.group.rotation.y = -Math.PI * 0.72;
   group.add(supervisor.group);
 
-  const dispatcher = createDockOperator(
-    materials.operatorVestBlue,
-    materials,
-    false,
-    trackGeo,
-  );
-  dispatcher.group.position.set(11.85, 0, -2.15);
-  dispatcher.group.rotation.y = -Math.PI * 0.35;
+  const dispatcher = createOperatorCharacter(materials, {
+    pose: 'standing',
+    vestMaterial: materials.operatorVestBlue,
+    prop: 'clipboard',
+    hairColor: 0x3b2f2a,
+  });
+  dispatcher.group.position.set(11.65, 0, 3.88);
+  dispatcher.group.rotation.y = -Math.PI * 0.76;
   group.add(dispatcher.group);
 
   const getFloorHeightAtX = (x: number, containerFloorY: number): number => {
@@ -319,16 +225,21 @@ export function createLoadingDockModel(materials: SceneMaterials): LoadingDockHa
   const updateOperatorsAndScanner = (elapsed: number, scanIntensity: number) => {
     materials.scannerBeam.opacity = THREE.MathUtils.clamp(scanIntensity, 0, 1) * 0.36;
 
-    // Subtle natural idle breathing / checking tablet motion
-    supervisor.headPivot.rotation.y = Math.sin(elapsed * 0.9) * 0.16;
-    supervisor.headPivot.rotation.x = 0.18 + Math.sin(elapsed * 1.4) * 0.04;
-    supervisor.armPivot.rotation.x = Math.sin(elapsed * 1.1) * 0.05;
+    // Subtle natural breathing, tablet check & scan-watching motion
+    supervisor.torsoPivot.rotation.x = Math.sin(elapsed * 1.1) * 0.02;
+    supervisor.headPivot.rotation.y = Math.sin(elapsed * 0.85) * 0.22;
+    supervisor.headPivot.rotation.x = 0.14 - scanIntensity * 0.14 + Math.sin(elapsed * 1.3) * 0.03;
+    supervisor.rightArmPivot.rotation.x = -0.45 + Math.sin(elapsed * 1.2) * 0.05;
 
-    dispatcher.headPivot.rotation.y = Math.cos(elapsed * 0.75) * 0.2;
-    dispatcher.armPivot.rotation.x = -0.15 + Math.sin(elapsed * 1.3) * 0.08;
+    dispatcher.torsoPivot.rotation.x = Math.cos(elapsed * 0.95) * 0.02;
+    dispatcher.headPivot.rotation.y = Math.cos(elapsed * 0.75) * 0.24;
+    dispatcher.headPivot.rotation.x = 0.1 + Math.sin(elapsed * 1.1) * 0.03;
+    dispatcher.rightArmPivot.rotation.x = -0.12 + Math.sin(elapsed * 1.4) * 0.12;
   };
 
   const dispose = () => {
+    supervisor.dispose();
+    dispatcher.dispose();
     disposableGeometries.forEach((g) => g.dispose());
   };
 

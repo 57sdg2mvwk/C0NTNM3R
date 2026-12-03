@@ -17,7 +17,9 @@ import {
   createSharedCargoGeometries,
 } from './models/cargoAndForklift';
 import { createContainerModel } from './models/container';
+import { createHighwayRouteScene } from './models/highwayRouteScene';
 import { createLoadingDockModel } from './models/loadingDock';
+import { createWarehouseEnvironment } from './models/warehouseEnvironment';
 
 interface CameraPreset {
   position: THREE.Vector3;
@@ -26,8 +28,8 @@ interface CameraPreset {
 
 const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   isometric: {
-    position: new THREE.Vector3(12.2, 8.2, 15.8),
-    target: new THREE.Vector3(0.6, 1.35, 0),
+    position: new THREE.Vector3(14.2, 8.8, 17.8),
+    target: new THREE.Vector3(1.1, 1.75, -0.6),
   },
   'rear-doors': {
     position: new THREE.Vector3(11.8, 3.6, 5.2),
@@ -43,18 +45,18 @@ const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   },
 };
 
-// Container center = -3.8 -> spans X: -9.895 .. +2.295
+// Container center = -3.8 -> spans X: -9.895 .. +2.295 (Z=±0.50 keeps forklift & pallets clear of ±1.06m door posts)
 const CONTAINER_BAY_SLOTS: { x: number; z: number }[] = [
-  { x: -8.8, z: -0.56 },
-  { x: -8.8, z: 0.56 },
-  { x: -7.15, z: -0.56 },
-  { x: -7.15, z: 0.56 },
-  { x: -5.5, z: -0.56 },
-  { x: -5.5, z: 0.56 },
-  { x: -3.85, z: -0.56 },
-  { x: -3.85, z: 0.56 },
-  { x: -2.2, z: -0.56 },
-  { x: -2.2, z: 0.56 },
+  { x: -8.8, z: -0.5 },
+  { x: -8.8, z: 0.5 },
+  { x: -7.15, z: -0.5 },
+  { x: -7.15, z: 0.5 },
+  { x: -5.5, z: -0.5 },
+  { x: -5.5, z: 0.5 },
+  { x: -3.85, z: -0.5 },
+  { x: -3.85, z: 0.5 },
+  { x: -2.2, z: -0.5 },
+  { x: -2.2, z: 0.5 },
 ];
 
 // Dedicated staging bays on right dock apron (zero overlap with maneuvering zone)
@@ -94,16 +96,21 @@ export class OperationsSceneEngine {
   private envRT: THREE.WebGLRenderTarget;
 
   private materials: ReturnType<typeof createSceneMaterials>;
+  private warehouseGroup: THREE.Group;
   private containerModel: ReturnType<typeof createContainerModel>;
   private dockModel: ReturnType<typeof createLoadingDockModel>;
+  private warehouseEnv: ReturnType<typeof createWarehouseEnvironment>;
+  private highwayRoute: ReturnType<typeof createHighwayRouteScene>;
   private forklift: ReturnType<typeof createForkliftModel>;
   private sharedCargoGeos: ReturnType<typeof createSharedCargoGeometries>;
   private pallets: CargoPalletHandle[] = [];
+  private keyLight!: THREE.DirectionalLight;
+  private dissolveEl: HTMLDivElement;
 
   private frameId = 0;
   private disposed = false;
   private lastTimestamp = 0;
-  private simTime = 2.6;
+  private simTime = 1.05;
   private isPlaying = true;
   private mode: OperationMode = 'auto-cycle';
   private cutawayTarget = 0;
@@ -112,6 +119,9 @@ export class OperationsSceneEngine {
   private doorsOpenCurrent = 0.85;
   private lockProgressCurrent = 0;
   private prevForkliftYaw = Math.PI;
+  private steerAngleCurrent = 0;
+  private isHighwayAct = false;
+  private userOrbitedInAct = false;
 
   private cameraTransitionActive = false;
   private activeCameraPreset: CameraPresetId = 'isometric';
@@ -141,7 +151,7 @@ export class OperationsSceneEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
     );
@@ -150,17 +160,23 @@ export class OperationsSceneEngine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     containerEl.appendChild(this.renderer.domElement);
 
+    // Subtle non-interactive studio cross-dissolve layer between Warehouse and Highway scenes
+    this.dissolveEl = document.createElement('div');
+    this.dissolveEl.style.cssText =
+      'position:absolute;inset:0;pointer-events:none;background:#f3f6fa;opacity:0;';
+    containerEl.appendChild(this.dissolveEl);
+
     this.scene = new THREE.Scene();
     const bgHex = 0xf3f6fa;
     this.scene.background = new THREE.Color(bgHex);
-    this.scene.fog = new THREE.Fog(bgHex, 30, 68);
+    this.scene.fog = new THREE.Fog(bgHex, 42, 95);
 
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
     pmremGenerator.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(38, width / height, 0.2, 130);
+    this.camera = new THREE.PerspectiveCamera(38, width / height, 0.2, 180);
     this.camera.position.copy(CAMERA_PRESETS.isometric.position);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -168,11 +184,12 @@ export class OperationsSceneEngine {
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.06;
     this.controls.minDistance = 5.5;
-    this.controls.maxDistance = 36;
+    this.controls.maxDistance = 42;
     this.controls.minPolarAngle = 0.18;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
     this.controls.addEventListener('start', () => {
       this.cameraTransitionActive = false;
+      this.userOrbitedInAct = true;
     });
 
     this.setupLighting();
@@ -180,21 +197,31 @@ export class OperationsSceneEngine {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.materials = createSceneMaterials(CONTAINER_FINISHES[0], maxAniso);
 
+    this.warehouseGroup = new THREE.Group();
+    this.scene.add(this.warehouseGroup);
+
     this.dockModel = createLoadingDockModel(this.materials);
-    this.scene.add(this.dockModel.group);
+    this.warehouseGroup.add(this.dockModel.group);
+
+    this.warehouseEnv = createWarehouseEnvironment(this.materials);
+    this.warehouseGroup.add(this.warehouseEnv.group);
 
     this.containerModel = createContainerModel(this.materials);
     this.containerModel.group.position.set(this.dockModel.containerCenterX, 0, 0);
     this.scene.add(this.containerModel.group);
 
     this.forklift = createForkliftModel(this.materials);
-    this.scene.add(this.forklift.group);
+    this.warehouseGroup.add(this.forklift.group);
+
+    this.highwayRoute = createHighwayRouteScene(this.materials);
+    this.highwayRoute.group.visible = false;
+    this.scene.add(this.highwayRoute.group);
 
     this.sharedCargoGeos = createSharedCargoGeometries();
     for (let i = 0; i < 10; i++) {
       const pallet = createCargoPalletUnit(i, this.sharedCargoGeos, this.materials);
       this.pallets.push(pallet);
-      this.scene.add(pallet.group);
+      this.warehouseGroup.add(pallet.group);
     }
 
     if (!this.isSoftwareGl) {
@@ -211,33 +238,34 @@ export class OperationsSceneEngine {
   }
 
   private setupLighting() {
-    const hemi = new THREE.HemisphereLight(0xf1f7ff, 0xcbd5e1, 0.95);
+    const hemi = new THREE.HemisphereLight(0xf4f8ff, 0x94a3b8, 0.9);
     hemi.position.set(0, 20, 0);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.55);
-    keyLight.position.set(12, 18, 14);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 2048;
-    keyLight.shadow.mapSize.height = 2048;
-    keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 52;
-    const d = 16;
-    keyLight.shadow.camera.left = -d;
-    keyLight.shadow.camera.right = d;
-    keyLight.shadow.camera.top = d;
-    keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.normalBias = 0.02;
-    this.scene.add(keyLight);
+    this.keyLight = new THREE.DirectionalLight(0xfff6e9, 1.72);
+    this.keyLight.position.set(12, 18, 14);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.width = 2048;
+    this.keyLight.shadow.mapSize.height = 2048;
+    this.keyLight.shadow.camera.near = 2;
+    this.keyLight.shadow.camera.far = 56;
+    const d = 17;
+    this.keyLight.shadow.camera.left = -d;
+    this.keyLight.shadow.camera.right = d;
+    this.keyLight.shadow.camera.top = d;
+    this.keyLight.shadow.camera.bottom = -d;
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.normalBias = 0.02;
+    this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.85);
+    const rimLight = new THREE.DirectionalLight(0xcbe2ff, 1.02);
     rimLight.position.set(-14, 9, -11);
     this.scene.add(rimLight);
 
     if (!this.isSoftwareGl) {
       RectAreaLightUniformsLib.init();
-      const softboxTop = new THREE.RectAreaLight(0xffffff, 2.2, 16, 5);
+      const softboxTop = new THREE.RectAreaLight(0xffffff, 2.5, 16, 5);
       softboxTop.position.set(1, 9.0, 2);
       softboxTop.lookAt(1, 1.2, 0);
       this.scene.add(softboxTop);
@@ -250,8 +278,8 @@ export class OperationsSceneEngine {
 
   public setMode(mode: OperationMode) {
     this.mode = mode;
-    if (mode === 'loading' && (this.simTime < 2.5 || this.simTime > 30.5)) {
-      this.simTime = 2.6;
+    if (mode === 'loading' && (this.simTime < 1.0 || this.simTime > 11.4)) {
+      this.simTime = 1.05;
     }
   }
 
@@ -290,10 +318,12 @@ export class OperationsSceneEngine {
   };
 
   private updateSceneKinematics(delta: number, elapsedSec: number) {
-    const tripDuration = 7.0;
-    const loadStart = 2.5;
-    const loadEnd = loadStart + 4 * tripDuration; // 30.5s
-    const cycleTotal = 34.5;
+    const tripDuration = 2.6;
+    const loadStart = 1.0;
+    const loadEnd = loadStart + 4 * tripDuration; // 11.4s
+    const highwayStart = 13.35;
+    const highwayEnd = 20.625;
+    const cycleTotal = 21.0;
 
     if (this.isPlaying) {
       if (this.mode === 'auto-cycle') {
@@ -303,6 +333,101 @@ export class OperationsSceneEngine {
         const offset = Math.max(0, this.simTime - loadStart);
         this.simTime = loadStart + ((offset + delta) % span);
       }
+    }
+
+    // Studio cross-dissolve opacity around scene cuts (13.35s -> highway, 20.625s -> warehouse)
+    let dissolveOpacity = 0;
+    if (this.mode === 'auto-cycle') {
+      if (this.simTime >= 12.95 && this.simTime <= 13.75) {
+        const p = (this.simTime - 12.95) / 0.8;
+        dissolveOpacity = Math.sin(p * Math.PI);
+      } else if (this.simTime >= 20.25 && this.simTime <= 21.0) {
+        const p = (this.simTime - 20.25) / 0.75;
+        dissolveOpacity = Math.sin(p * Math.PI);
+      }
+    }
+    this.dissolveEl.style.opacity = dissolveOpacity.toFixed(3);
+
+    const nextHighwayAct =
+      this.mode === 'auto-cycle' && this.simTime >= highwayStart && this.simTime < highwayEnd;
+
+    if (nextHighwayAct !== this.isHighwayAct) {
+      this.isHighwayAct = nextHighwayAct;
+      this.userOrbitedInAct = false;
+      this.cameraTransitionActive = false;
+
+      if (this.isHighwayAct) {
+        // Switch cleanly to Act 2: Sealed Container Mounted on Semi-Truck En Route
+        this.warehouseGroup.visible = false;
+        this.highwayRoute.group.visible = true;
+        this.highwayRoute.resetScroll();
+
+        this.highwayRoute.containerMount.add(this.containerModel.group);
+        this.containerModel.group.position.set(0, 0, 0);
+        this.containerModel.group.rotation.set(0, 0, 0);
+        this.doorsOpenCurrent = 0;
+        this.lockProgressCurrent = 1;
+        this.containerModel.setDoorState(0, 1, true);
+        this.containerModel.setCutaway(0);
+
+        for (let i = 0; i < this.pallets.length; i++) {
+          this.pallets[i].group.visible = false;
+        }
+
+        this.keyLight.position.set(-14, 19, 14);
+        this.keyLight.target.position.set(-2, 1, -2.5);
+        this.camera.position.set(-15.0, 5.1, 12.2);
+        this.controls.target.set(-2.0, 1.9, -2.5);
+      } else {
+        // Return cleanly to Act 1: Warehouse Loading Bay
+        this.highwayRoute.group.visible = false;
+        this.warehouseGroup.visible = true;
+
+        this.scene.add(this.containerModel.group);
+        this.containerModel.group.position.set(this.dockModel.containerCenterX, 0, 0);
+        this.containerModel.group.rotation.set(0, 0, 0);
+        this.doorsOpenCurrent = 0;
+        this.lockProgressCurrent = 1;
+        this.containerModel.setDoorState(0, 1, true);
+
+        for (let i = 0; i < this.pallets.length; i++) {
+          this.pallets[i].group.visible = true;
+        }
+
+        this.keyLight.position.set(12, 18, 14);
+        this.keyLight.target.position.set(1, 0, 0);
+        this.camera.position.copy(CAMERA_PRESETS.isometric.position);
+        this.controls.target.copy(CAMERA_PRESETS.isometric.target);
+      }
+    }
+
+    // Active Act 2 Update: Highway En Route
+    if (this.isHighwayAct) {
+      this.highwayRoute.update(delta, elapsedSec);
+
+      if (!this.userOrbitedInAct && !this.cameraTransitionActive) {
+        const uRoute = THREE.MathUtils.clamp(
+          (this.simTime - highwayStart) / (highwayEnd - highwayStart),
+          0,
+          1,
+        );
+        // Subtle cinematic drone tracking drift from front-3/4 cab angle toward sweeping side-3/4 angle
+        _targetCamPos.set(
+          THREE.MathUtils.lerp(-15.2, -10.8, uRoute),
+          THREE.MathUtils.lerp(5.1, 4.45, uRoute),
+          THREE.MathUtils.lerp(12.2, 13.6, uRoute),
+        );
+        _targetCamLook.set(
+          THREE.MathUtils.lerp(-2.2, -1.6, uRoute),
+          1.9,
+          -2.55,
+        );
+        this.camera.position.lerp(_targetCamPos, Math.min(1, delta * 3.5));
+        this.controls.target.lerp(_targetCamLook, Math.min(1, delta * 3.5));
+      }
+
+      this.controls.update();
+      return;
     }
 
     let targetDoorsOpen = 1;
@@ -344,13 +469,13 @@ export class OperationsSceneEngine {
       const t = this.simTime;
 
       if (t < loadStart) {
-        // Opening doors smoothly
-        const p = THREE.MathUtils.smoothstep(t, 0.5, 2.3);
-        targetLockProgress = 1 - THREE.MathUtils.smoothstep(t, 0, 0.7);
+        // Opening doors rapidly & smoothly
+        const p = THREE.MathUtils.smoothstep(t, 0.15, 0.95);
+        targetLockProgress = 1 - THREE.MathUtils.smoothstep(t, 0, 0.35);
         targetDoorsOpen = p;
         phaseLabel = 'Apertura de contenedor';
         loadedCount = 6;
-        forkliftX = 6.7;
+        forkliftX = 6.75;
         forkliftZ = 0;
         forkliftYaw = Math.PI;
       } else if (t < loadEnd) {
@@ -368,10 +493,10 @@ export class OperationsSceneEngine {
         const attachDist = 1.64;
         const pickupX = stageSlot.x - attachDist; // 8.76 when facing +X (yaw = PI)
         const dropoffX = baySlot.x + attachDist; // when facing -X (yaw = 0)
-        const readyX = 6.7;
-        const archApproachX = 5.9;
+        const readyX = 6.75;
+        const archApproachX = 6.35;
 
-        if (u < 0.20) {
+        if (u < 0.2) {
           // 1. Drive forward & steer smoothly from ready apron (6.7, 0) to staging pallet (8.76, stageZ)
           const k = THREE.MathUtils.smoothstep(u, 0.0, 0.2);
           const zProgress = THREE.MathUtils.smoothstep(k, 0.0, 0.72);
@@ -409,7 +534,7 @@ export class OperationsSceneEngine {
           carriedPalletIdx = palletIdx;
           loadedCount = palletIdx;
           phaseLabel = `Maniobra en bahía · ${this.pallets[palletIdx].code}`;
-        } else if (u < 0.50) {
+        } else if (u < 0.5) {
           // 4. Smooth 180-degree turn on wide apron (X: 7.0 -> 5.9) & align to container lane baySlot.z
           const turnK = THREE.MathUtils.smoothstep(u, 0.34, 0.5);
           // Turn inward through center Z=0 so swept nose stays clear of edges, arch, and staging bays
@@ -477,34 +602,34 @@ export class OperationsSceneEngine {
           loadedCount = palletIdx + 1;
           phaseLabel = 'Retorno a zona de carga';
         }
-      } else if (t < 33.0) {
-        // Closing & sealing container doors
-        const p = THREE.MathUtils.smoothstep(t, loadEnd + 0.1, loadEnd + 1.8);
+      } else if (t < 12.8) {
+        // Closing & sealing container doors smoothly
+        const p = THREE.MathUtils.smoothstep(t, loadEnd + 0.05, loadEnd + 0.95);
         targetDoorsOpen = 1 - p;
-        targetLockProgress = THREE.MathUtils.smoothstep(t, loadEnd + 1.6, loadEnd + 2.4);
-        sealEngaged = t > loadEnd + 2.2;
+        targetLockProgress = THREE.MathUtils.smoothstep(t, loadEnd + 0.8, loadEnd + 1.25);
+        sealEngaged = t > loadEnd + 1.1;
         loadedCount = 10;
-        forkliftX = 6.8;
-        forkliftZ = 2.65;
-        forkliftYaw = -Math.PI * 0.35;
+        forkliftX = 6.75;
+        forkliftZ = 0;
+        forkliftYaw = Math.PI;
         phaseLabel = 'Cierre y sellado aduanal';
       } else {
-        // Dispatch-ready showcase hold
+        // Dispatch-ready beat right before highway departure
         targetDoorsOpen = 0;
         targetLockProgress = 1;
         sealEngaged = true;
         loadedCount = 10;
-        forkliftX = 6.8;
-        forkliftZ = 2.65;
-        forkliftYaw = -Math.PI * 0.35;
+        forkliftX = 6.75;
+        forkliftZ = 0;
+        forkliftYaw = Math.PI;
         phaseLabel = 'Contenedor listo para despacho';
       }
     }
 
     // Smoothly damp articulated container doors, locks & cutaway
-    this.doorsOpenCurrent = THREE.MathUtils.damp(this.doorsOpenCurrent, targetDoorsOpen, 7, delta);
-    this.lockProgressCurrent = THREE.MathUtils.damp(this.lockProgressCurrent, targetLockProgress, 8, delta);
-    this.cutawayCurrent = THREE.MathUtils.damp(this.cutawayCurrent, this.cutawayTarget, 6.5, delta);
+    this.doorsOpenCurrent = THREE.MathUtils.damp(this.doorsOpenCurrent, targetDoorsOpen, 12, delta);
+    this.lockProgressCurrent = THREE.MathUtils.damp(this.lockProgressCurrent, targetLockProgress, 12, delta);
+    this.cutawayCurrent = THREE.MathUtils.damp(this.cutawayCurrent, this.cutawayTarget, 8, delta);
 
     this.containerModel.setDoorState(
       this.doorsOpenCurrent,
@@ -512,30 +637,29 @@ export class OperationsSceneEngine {
       sealEngaged && this.doorsOpenCurrent < 0.03,
     );
     this.containerModel.setCutaway(this.cutawayCurrent);
+    this.warehouseEnv.setDockSafe(this.doorsOpenCurrent > 0.72 && !sealEngaged);
 
-    // Position forklift on dock/ramp/container floor
+    // Position forklift using exact front & rear axle floor contact (zero ramp sinking/floating)
     _prevForkliftPos.copy(this.forklift.group.position);
-    const floorY = this.dockModel.getFloorHeightAtX(forkliftX, this.containerModel.floorTopY);
+    const cosYaw = Math.cos(forkliftYaw);
+    const frontAxleX = forkliftX - 0.58 * cosYaw;
+    const rearAxleX = forkliftX + 0.74 * cosYaw;
+    const frontGroundY = this.dockModel.getFloorHeightAtX(frontAxleX, this.containerModel.floorTopY);
+    const rearGroundY = this.dockModel.getFloorHeightAtX(rearAxleX, this.containerModel.floorTopY);
+    const floorY = THREE.MathUtils.lerp(frontGroundY, rearGroundY, 0.58 / 1.32);
+
     this.forklift.group.position.set(forkliftX, floorY, forkliftZ);
     this.forklift.group.rotation.y = forkliftYaw;
 
-    // Negative rotation.z tilts nose (-X) UP to match ascending ramp (+0.18m toward -X)
-    const onRamp =
-      forkliftX > this.dockModel.rampStartX - 0.35 &&
-      forkliftX < this.dockModel.rampEndX + 0.35;
-    const rampPitch = onRamp ? -0.114 * Math.cos(forkliftYaw) : 0;
-    this.forklift.group.rotation.z = THREE.MathUtils.damp(
-      this.forklift.group.rotation.z,
-      rampPitch,
-      12,
-      delta,
-    );
+    // Exact chassis pitch matching both front (-0.58) and rear (+0.74) axle contacts
+    const exactPitch = -Math.atan2(frontGroundY - rearGroundY, 1.32);
+    this.forklift.group.rotation.z = exactPitch;
     this.forklift.setForkHeight(forkHeight);
 
-    // Compute exact local forward displacement for true wheel rotation
+    // Compute exact local forward displacement & delta-normalized rear steering
     const dx = forkliftX - _prevForkliftPos.x;
     const dz = forkliftZ - _prevForkliftPos.z;
-    const forwardX = -Math.cos(forkliftYaw);
+    const forwardX = -cosYaw;
     const forwardZ = Math.sin(forkliftYaw);
     const signedForwardDist = dx * forwardX + dz * forwardZ;
 
@@ -544,8 +668,11 @@ export class OperationsSceneEngine {
     if (dYaw < -Math.PI) dYaw += Math.PI * 2;
     this.prevForkliftYaw = forkliftYaw;
 
-    const steerAngle = THREE.MathUtils.clamp(dYaw * 6, -0.55, 0.55);
-    this.forklift.driveForward(signedForwardDist, steerAngle);
+    const yawRate = dYaw / Math.max(delta, 0.001);
+    const moving = Math.abs(signedForwardDist) > 0.0004;
+    const targetSteer = moving ? THREE.MathUtils.clamp(yawRate * 0.22, -0.45, 0.45) : 0;
+    this.steerAngleCurrent = THREE.MathUtils.damp(this.steerAngleCurrent, targetSteer, 12, delta);
+    this.forklift.driveForward(signedForwardDist, this.steerAngleCurrent);
 
     // Position all 10 pallets cleanly (in container bay, on forks, or on staging pads)
     const floorTop = this.containerModel.floorTopY;
@@ -558,8 +685,8 @@ export class OperationsSceneEngine {
         pallet.group.position.set(0, 0, 0);
         pallet.group.rotation.set(0, 0, 0);
       } else {
-        if (pallet.group.parent !== this.scene) {
-          this.scene.add(pallet.group);
+        if (pallet.group.parent !== this.warehouseGroup) {
+          this.warehouseGroup.add(pallet.group);
         }
         if (i < loadedCount) {
           const slot = CONTAINER_BAY_SLOTS[i];
@@ -679,12 +806,17 @@ export class OperationsSceneEngine {
     this.controls.dispose();
     this.containerModel.dispose();
     this.dockModel.dispose();
+    this.warehouseEnv.dispose();
+    this.highwayRoute.dispose();
     this.forklift.dispose();
     this.sharedCargoGeos.dispose();
     this.materials.dispose();
     this.envRT.dispose();
     this.renderer.dispose();
 
+    if (this.dissolveEl.parentNode === this.containerEl) {
+      this.containerEl.removeChild(this.dissolveEl);
+    }
     if (this.renderer.domElement.parentNode === this.containerEl) {
       this.containerEl.removeChild(this.renderer.domElement);
     }

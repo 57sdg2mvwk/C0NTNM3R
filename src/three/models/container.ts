@@ -202,6 +202,42 @@ export function createContainerModel(materials: SceneMaterials): ContainerModelH
   floorMesh.receiveShadow = true;
   frameGroup.add(floorMesh);
 
+  // Interior galvanized steel scuff kickboards & lashing rings
+  const kickGeo = trackGeo(new THREE.BoxGeometry(L - 0.38, 0.16, 0.02));
+  const ringGeo = trackGeo(new THREE.TorusGeometry(0.032, 0.008, 6, 12));
+  for (const zSign of [-1, 1]) {
+    const kick = new THREE.Mesh(kickGeo, materials.galvanizedHardware);
+    kick.position.set(0, floorTopY + 0.08, zSign * (halfW - 0.12));
+    frameGroup.add(kick);
+
+    for (let lx = -5.0; lx <= 5.0; lx += 2.0) {
+      const ring = new THREE.Mesh(ringGeo, materials.galvanizedHardware);
+      ring.position.set(lx, floorTopY + 0.04, zSign * (halfW - 0.135));
+      ring.rotation.y = Math.PI / 2;
+      frameGroup.add(ring);
+    }
+  }
+
+  // Exterior air-ventilation louvers on upper side rails
+  const ventGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.16, 0.03));
+  for (const zSign of [-1, 1]) {
+    for (const vx of [-4.6, 4.6]) {
+      const vent = new THREE.Mesh(ventGeo, materials.containerCornerCasting);
+      vent.position.set(vx, baseElevation + H - 0.36, zSign * (halfW - 0.01));
+      frameGroup.add(vent);
+    }
+  }
+
+  // Interior LED bay strip + gentle warm interior fill light
+  const ledBarGeo = trackGeo(new THREE.BoxGeometry(8.5, 0.03, 0.1));
+  const ledBar = new THREE.Mesh(ledBarGeo, materials.headlightLens);
+  ledBar.position.set(0, baseElevation + H - 0.14, 0);
+  frameGroup.add(ledBar);
+
+  const interiorLight = new THREE.PointLight(0xf8fafc, 2.2, 9.5, 1.4);
+  interiorLight.position.set(2.2, baseElevation + H - 0.35, 0);
+  frameGroup.add(interiorLight);
+
   // 2. Corrugated Side Walls (+Z foreground wall, -Z rear wall, -X front bulkhead)
   const sideSpan = L - 0.34;
   const wallHeight = H - 0.3;

@@ -415,12 +415,16 @@ export function createBayFloorTexture(maxAnisotropy: number): THREE.CanvasTextur
   canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
 
-  // Clean bright studio architectural concrete deck
-  ctx.fillStyle = '#eef2f6';
+  // Clean corporate industrial epoxy resin deck
+  ctx.fillStyle = '#e8edf3';
   ctx.fillRect(0, 0, 2048, 1024);
 
-  // Subtle architectural grid joints
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  // Darker warehouse interior aisle zone on right half (X > 3.8m)
+  ctx.fillStyle = '#dfe6ef';
+  ctx.fillRect(1180, 0, 868, 1024);
+
+  // Subtle concrete slab expansion joints
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
   ctx.lineWidth = 2;
   for (let x = 128; x < 2048; x += 128) {
     ctx.beginPath();
@@ -435,19 +439,42 @@ export function createBayFloorTexture(maxAnisotropy: number): THREE.CanvasTextur
     ctx.stroke();
   }
 
-  // Container bay boundary lines (left half of 25m bay plinth: X -11.5..+13.5)
-  ctx.strokeStyle = '#94a3b8';
+  // Dock wall threshold line separating exterior container bay vs interior warehouse floor
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(1148, 0, 14, 1024);
+
+  // Exterior container bay markings (left half)
+  ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 5;
-  ctx.setLineDash([22, 14]);
+  ctx.setLineDash([24, 14]);
   ctx.strokeRect(126, 290, 1005, 444);
   ctx.setLineDash([]);
 
-  // Forklift maneuvering apron & lane guide
-  ctx.strokeStyle = '#d97706';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(1240, 220, 620, 584);
+  // Wheel guide paint tracks inside container bay
+  ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+  ctx.fillRect(150, 326, 955, 16);
+  ctx.fillRect(150, 682, 955, 16);
 
-  ctx.fillStyle = 'rgba(217, 119, 6, 0.14)';
+  // Warehouse forklift maneuvering zone & safety perimeter
+  ctx.strokeStyle = '#eab308';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(1230, 196, 650, 632);
+
+  // Subtle green pedestrian safety walkway along front edge (bottom of canvas)
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+  ctx.fillRect(1180, 864, 840, 92);
+  ctx.strokeStyle = '#10b981';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(1180, 864, 840, 92);
+
+  // Zebra crosswalk stripes near supervisor station
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  for (let zx = 1215; zx <= 1565; zx += 50) {
+    ctx.fillRect(zx, 878, 24, 64);
+  }
+
+  // Directional chevrons inside forklift maneuvering apron
+  ctx.fillStyle = 'rgba(234, 179, 8, 0.2)';
   for (let cx = 1310; cx <= 1650; cx += 115) {
     ctx.beginPath();
     ctx.moveTo(cx + 32, 482);
@@ -460,14 +487,92 @@ export function createBayFloorTexture(maxAnisotropy: number): THREE.CanvasTextur
     ctx.fill();
   }
 
-  // Bay stencil labels
-  ctx.fillStyle = '#64748b';
-  ctx.font = '600 24px "JetBrains Mono", monospace';
-  ctx.fillText('BAHÍA 04 · CONTENEDOR 40HC', 138, 266);
-  ctx.fillText('ZONA DE ESTIBA Y MANIOBRA', 1246, 198);
+  // Crisp industrial bay stencils
+  ctx.fillStyle = '#475569';
+  ctx.font = '700 24px "JetBrains Mono", monospace';
+  ctx.fillText('ANDÉN 04 · CONTENEDOR 40HC', 138, 266);
+  ctx.fillText('ALMACÉN CENTRAL · ZONA DE ESTIBA', 1236, 176);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createWarehouseSignTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 1024, 256);
+
+  // Top & bottom crisp corporate accent bar
+  ctx.fillStyle = '#2563eb';
+  ctx.fillRect(0, 0, 1024, 14);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 242, 1024, 14);
+
+  // Wiseships geometric mark
+  drawRoundedLogoMark(ctx, 56, 74, 96, '#38bdf8');
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 46px "Plus Jakarta Sans", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('WISESHIPS LOGISTICS', 180, 102);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 22px "JetBrains Mono", monospace';
+  ctx.fillText('CENTRO DE DISTRIBUCIÓN · ANDÉN DE CARGA 04', 180, 158);
+
+  // Right bay badge
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(838, 66, 134, 120);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(838, 66, 134, 120);
+  ctx.fillStyle = '#38bdf8';
+  ctx.textAlign = 'center';
+  ctx.font = '700 54px "JetBrains Mono", monospace';
+  ctx.fillText('04', 905, 118);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 16px "JetBrains Mono", monospace';
+  ctx.fillText('CARGA', 905, 162);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createHazardStripeTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(0, 0, 256, 64);
+
+  ctx.fillStyle = '#0f172a';
+  for (let x = -64; x < 320; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 64);
+    ctx.lineTo(x + 24, 64);
+    ctx.lineTo(x + 56, 0);
+    ctx.lineTo(x + 32, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.repeat.set(3, 1);
   texture.anisotropy = maxAnisotropy;
   texture.needsUpdate = true;
   return texture;
@@ -491,3 +596,261 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   texture.needsUpdate = true;
   return texture;
 }
+
+export function createHighwayRoadTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+
+  // Clean slate-graphite highway asphalt
+  ctx.fillStyle = '#364152';
+  ctx.fillRect(0, 0, 1024, 1024);
+
+  // Subtle asphalt aggregate texture noise
+  for (let i = 0; i < 4200; i++) {
+    const x = (i * 197) % 1024;
+    const y = (i * 313 + Math.floor(i / 6) * 19) % 1024;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(15,23,42,0.07)';
+    ctx.fillRect(x, y, 3, 2);
+  }
+
+  // Subtle tire-wear wheel tracks in both lanes
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+  ctx.fillRect(0, 220, 1024, 70);
+  ctx.fillRect(0, 340, 1024, 70);
+  ctx.fillRect(0, 610, 1024, 70);
+  ctx.fillRect(0, 730, 1024, 70);
+
+  // Outer white shoulder edge stripes
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 62, 1024, 16);
+  ctx.fillRect(0, 946, 1024, 16);
+
+  // Center double yellow highway divider
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(0, 496, 1024, 12);
+  ctx.fillRect(0, 516, 1024, 12);
+
+  // Dashed lane dividers in each direction (seamless across 1024px repeat)
+  ctx.fillStyle = '#f8fafc';
+  for (let dx = 40; dx < 1024; dx += 256) {
+    ctx.fillRect(dx, 286, 128, 12);
+    ctx.fillRect(dx, 726, 128, 12);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.repeat.set(16, 1);
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createHighwayGantrySignTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Highway green corporate logistics overhead sign
+  ctx.fillStyle = '#065f46';
+  ctx.fillRect(0, 0, 1024, 256);
+
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(14, 14, 996, 228);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 44px "Plus Jakarta Sans", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CORREDOR LOGÍSTICO · RUTA 04', 56, 88);
+
+  ctx.fillStyle = '#a7f3d0';
+  ctx.font = '600 28px "JetBrains Mono", monospace';
+  ctx.fillText('PUERTO / CENTRO DE DISTRIBUCIÓN  ->  EN TRÁNSITO', 56, 166);
+
+  // Directional down arrow badge on right
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(880, 54, 92, 148);
+  ctx.fillStyle = '#065f46';
+  ctx.font = '700 64px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('↓', 926, 132);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createTruckCabTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Dynamic corporate blue diagonal livery stripe
+  ctx.fillStyle = '#1d4ed8';
+  ctx.beginPath();
+  ctx.moveTo(0, 360);
+  ctx.lineTo(1024, 270);
+  ctx.lineTo(1024, 338);
+  ctx.lineTo(0, 428);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 430, 1024, 82);
+
+  drawRoundedLogoMark(ctx, 180, 146, 72, '#0f172a');
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '700 46px "Plus Jakarta Sans", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('WISESHIPS', 276, 182);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '600 20px "JetBrains Mono", monospace';
+  ctx.fillText('FLEET · UNIT WS-408', 276, 224);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createAsphaltBumpTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 6500; i++) {
+    const x = (i * 173 + Math.floor(i / 17) * 23) % 512;
+    const y = (i * 269 + Math.floor(i / 11) * 31) % 512;
+    const v = 100 + ((i * 53) % 60);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(32, 3);
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createTireTreadBumpTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#707070';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Circumferential tread channels and chevron shoulder lugs
+  ctx.fillStyle = '#b8b8b8';
+  for (let y = 0; y < 256; y += 24) {
+    ctx.fillRect(16, y, 52, 14);
+    ctx.fillRect(88, y + 6, 80, 14);
+    ctx.fillRect(188, y, 52, 14);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1, 5);
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createHeadlightPoolTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, 256, 128);
+  // Conical feathered beam spreading from right (x=256, bumper) toward left (x=0, road ahead)
+  const grad = ctx.createRadialGradient(246, 64, 8, 120, 64, 210);
+  grad.addColorStop(0, 'rgba(254, 249, 195, 0.72)');
+  grad.addColorStop(0.35, 'rgba(254, 249, 195, 0.28)');
+  grad.addColorStop(0.75, 'rgba(254, 249, 195, 0.07)');
+  grad.addColorStop(1, 'rgba(254, 249, 195, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(256, 46);
+  ctx.lineTo(0, 4);
+  ctx.lineTo(0, 124);
+  ctx.lineTo(256, 82);
+  ctx.closePath();
+  ctx.fill();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createTrailerSkirtTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 0, 1024, 256);
+
+  // Subtle metallic gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, 'rgba(255,255,255,0.35)');
+  grad.addColorStop(1, 'rgba(15,23,42,0.12)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 256);
+
+  // Corporate deep navy accent band
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 1024, 42);
+  ctx.fillStyle = '#2563eb';
+  ctx.fillRect(0, 42, 1024, 14);
+
+  // Dedicated fleet stencil
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('WISESHIPS DEDICATED FLEET', 64, 126);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 20px "JetBrains Mono", monospace';
+  ctx.fillText('INTERMODAL AIR-RIDE · GPS TRACKED', 64, 174);
+
+  // Red & white DOT reflective conspicuity tape along bottom edge
+  for (let x = 0; x < 1024; x += 64) {
+    ctx.fillStyle = (x / 64) % 2 === 0 ? '#dc2626' : '#f8fafc';
+    ctx.fillRect(x, 224, 64, 20);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+
+
